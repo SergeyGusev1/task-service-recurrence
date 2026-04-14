@@ -9,7 +9,12 @@ import (
 	httphandlers "example.com/taskservice/internal/transport/http/handlers"
 )
 
-func NewRouter(taskHandler *httphandlers.TaskHandler, docsHandler *swaggerdocs.Handler) *mux.Router {
+// NewRouter создаёт и настраивает HTTP-роутер со всеми маршрутами сервиса.
+func NewRouter(
+	taskHandler *httphandlers.TaskHandler,
+	recurringHandler *httphandlers.RecurringTaskHandler,
+	docsHandler *swaggerdocs.Handler,
+) *mux.Router {
 	router := mux.NewRouter().StrictSlash(true)
 
 	router.HandleFunc("/swagger/openapi.json", docsHandler.ServeSpec).Methods(http.MethodGet)
@@ -18,11 +23,15 @@ func NewRouter(taskHandler *httphandlers.TaskHandler, docsHandler *swaggerdocs.H
 
 	api := router.PathPrefix("/api/v1").Subrouter()
 
+	// Маршруты для одиночных задач.
 	api.HandleFunc("/tasks", taskHandler.Create).Methods(http.MethodPost)
 	api.HandleFunc("/tasks", taskHandler.List).Methods(http.MethodGet)
 	api.HandleFunc("/tasks/{id:[0-9]+}", taskHandler.GetByID).Methods(http.MethodGet)
 	api.HandleFunc("/tasks/{id:[0-9]+}", taskHandler.Update).Methods(http.MethodPut)
 	api.HandleFunc("/tasks/{id:[0-9]+}", taskHandler.Delete).Methods(http.MethodDelete)
+
+	// Маршрут для создания серии периодических задач.
+	api.HandleFunc("/tasks/recurring", recurringHandler.CreateRecurring).Methods(http.MethodPost)
 
 	return router
 }
