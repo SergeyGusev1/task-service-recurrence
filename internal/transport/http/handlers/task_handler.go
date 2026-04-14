@@ -12,16 +12,20 @@ import (
 	taskusecase "example.com/taskservice/internal/usecase/task"
 )
 
+// TaskHandler обрабатывает HTTP-запросы для работы с задачами.
 type TaskHandler struct {
 	usecase taskusecase.Usecase
 }
 
+// NewTaskHandler создаёт новый обработчик задач с переданным use case.
 func NewTaskHandler(usecase taskusecase.Usecase) *TaskHandler {
 	return &TaskHandler{usecase: usecase}
 }
 
+// Create обрабатывает запрос на создание одиночной задачи.
+// POST /api/v1/tasks
 func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
-	var req taskMutationDTO
+	var req taskCreateDTO
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -31,6 +35,7 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Title:       req.Title,
 		Description: req.Description,
 		Status:      req.Status,
+		ScheduledAt: req.ScheduledAt,
 	})
 	if err != nil {
 		writeUsecaseError(w, err)
@@ -40,6 +45,8 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, newTaskDTO(created))
 }
 
+// GetByID обрабатывает запрос на получение задачи по идентификатору.
+// GET /api/v1/tasks/{id}
 func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	id, err := getIDFromRequest(r)
 	if err != nil {
@@ -56,6 +63,8 @@ func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, newTaskDTO(task))
 }
 
+// Update обрабатывает запрос на обновление задачи.
+// PUT /api/v1/tasks/{id}
 func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 	id, err := getIDFromRequest(r)
 	if err != nil {
@@ -63,7 +72,7 @@ func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req taskMutationDTO
+	var req taskUpdateDTO
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -82,6 +91,8 @@ func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, newTaskDTO(updated))
 }
 
+// Delete обрабатывает запрос на удаление задачи.
+// DELETE /api/v1/tasks/{id}
 func (h *TaskHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := getIDFromRequest(r)
 	if err != nil {
@@ -97,6 +108,8 @@ func (h *TaskHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// List обрабатывает запрос на получение списка всех задач.
+// GET /api/v1/tasks
 func (h *TaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	tasks, err := h.usecase.List(r.Context())
 	if err != nil {
@@ -112,6 +125,7 @@ func (h *TaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// getIDFromRequest извлекает числовой идентификатор задачи из URL-параметров.
 func getIDFromRequest(r *http.Request) (int64, error) {
 	rawID := mux.Vars(r)["id"]
 	if rawID == "" {
@@ -130,6 +144,8 @@ func getIDFromRequest(r *http.Request) (int64, error) {
 	return id, nil
 }
 
+// decodeJSON десериализует тело HTTP-запроса в переданную структуру.
+// Запрещает неизвестные поля для строгой валидации входных данных.
 func decodeJSON(r *http.Request, dst any) error {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
@@ -141,6 +157,7 @@ func decodeJSON(r *http.Request, dst any) error {
 	return nil
 }
 
+// writeUsecaseError преобразует ошибки use case в соответствующие HTTP-статусы.
 func writeUsecaseError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, taskdomain.ErrNotFound):
@@ -152,12 +169,14 @@ func writeUsecaseError(w http.ResponseWriter, err error) {
 	}
 }
 
+// writeError формирует JSON-ответ с описанием ошибки.
 func writeError(w http.ResponseWriter, status int, err error) {
 	writeJSON(w, status, map[string]string{
 		"error": err.Error(),
 	})
 }
 
+// writeJSON сериализует payload в JSON и записывает в HTTP-ответ.
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
